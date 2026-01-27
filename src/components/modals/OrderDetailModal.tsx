@@ -15,6 +15,7 @@ import {
   Clock,
   Store,
   Link as LinkIcon,
+  XCircle,
 } from "lucide-react";
 import type { Order } from "@/pages/Orders";
 
@@ -25,7 +26,7 @@ interface OrderDetailModalProps {
 }
 
 /* ===============================
-   STATUS CONFIG
+   STATUS CONFIG (🔥 FIXED)
 ================================= */
 const statusConfig: Record<
   Order["status"],
@@ -55,6 +56,11 @@ const statusConfig: Record<
     label: "Completed",
     className: "border-success bg-success/10 text-success",
   },
+  cancelled: {
+    label: "Cancelled",
+    className:
+      "border-destructive bg-destructive/10 text-destructive",
+  },
 };
 
 export function OrderDetailModal({
@@ -68,14 +74,17 @@ export function OrderDetailModal({
     (sum, item) => sum + item.subtotal,
     0
   );
-  const deliveryFee = order.deliveryType === "delivery" ? 10000 : 0;
+
+  const deliveryFee =
+    order.deliveryType === "delivery" ? 10000 : 0;
 
   const isDelivery = order.deliveryType === "delivery";
   const isPickup = order.deliveryType === "pickup";
 
   const showReceipt =
     isDelivery &&
-    (order.status === "transit" || order.status === "completed") &&
+    (order.status === "transit" ||
+      order.status === "completed") &&
     order.receipt;
 
   const isReceiptLink =
@@ -86,19 +95,28 @@ export function OrderDetailModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-2xl">Order Details</DialogTitle>
+          <DialogTitle className="text-2xl">
+            Order Details
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6">
           {/* HEADER */}
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-muted-foreground">Order ID</p>
-              <p className="text-lg font-bold">{order.id}</p>
+              <p className="text-sm text-muted-foreground">
+                Order ID
+              </p>
+              <p className="text-lg font-bold">
+                {order.id}
+              </p>
             </div>
+
             <Badge
               variant="outline"
-              className={statusConfig[order.status].className}
+              className={
+                statusConfig[order.status].className
+              }
             >
               {statusConfig[order.status].label}
             </Badge>
@@ -114,12 +132,20 @@ export function OrderDetailModal({
             </h3>
             <div className="pl-7 space-y-2">
               <div>
-                <p className="text-sm text-muted-foreground">Name</p>
-                <p className="font-medium">{order.customer}</p>
+                <p className="text-sm text-muted-foreground">
+                  Name
+                </p>
+                <p className="font-medium">
+                  {order.customer}
+                </p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Phone</p>
-                <p className="font-medium">{order.phone}</p>
+                <p className="text-sm text-muted-foreground">
+                  Phone
+                </p>
+                <p className="font-medium">
+                  {order.phone}
+                </p>
               </div>
             </div>
           </div>
@@ -143,42 +169,51 @@ export function OrderDetailModal({
             </h3>
 
             <div className="pl-7 space-y-2">
-              {isDelivery ? (
-                <div>
-                  <p className="text-sm text-muted-foreground flex items-center gap-1">
-                    <MapPin className="h-3 w-3" />
-                    Delivery Address
-                  </p>
-                  <p className="font-medium">{order.address}</p>
-                </div>
-              ) : (
+              {isDelivery && (
+                <>
+                  <div>
+                    <p className="text-sm text-muted-foreground flex items-center gap-1">
+                      <MapPin className="h-3 w-3" />
+                      Delivery Address
+                    </p>
+                    <p className="font-medium">
+                      {order.address}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm text-muted-foreground">
+                      Scheduled Delivery Time
+                    </p>
+                    <p className="font-medium">
+                      {order.deliveryTime} WIB
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {isPickup && (
                 <div>
                   <p className="text-sm text-muted-foreground flex items-center gap-1">
                     <Clock className="h-3 w-3" />
                     Pickup Time
                   </p>
-                  <p className="font-medium">{order.pickupTime} WIB</p>
+                  <p className="font-medium">
+                    {order.pickupTime
+                      ? `${order.pickupTime} WIB`
+                      : "Belum ditentukan"}
+                  </p>
                 </div>
               )}
 
-              <div>
-                <p className="text-sm text-muted-foreground">
-                  Scheduled Time
-                </p>
-                <p className="font-medium">
-                  {order.deliveryTime} WIB
-                </p>
-              </div>
-
-              {/* 🔥 COURIER + RESI */}
               {showReceipt && (
                 <div className="pt-2 space-y-1">
                   {order.courier && (
                     <p className="font-medium">
-                      [{order.courier}] {order.receipt}
+                      [{order.courier}]{" "}
+                      {order.receipt}
                     </p>
                   )}
-
 
                   <p className="text-sm text-muted-foreground flex items-center gap-1">
                     <Package className="h-3 w-3" />
@@ -196,11 +231,12 @@ export function OrderDetailModal({
                       Lihat Tracking
                     </a>
                   ) : (
-                    <p className="font-medium">{order.receipt}</p>
+                    <p className="font-medium">
+                      {order.receipt}
+                    </p>
                   )}
                 </div>
               )}
-
             </div>
           </div>
 
@@ -220,14 +256,21 @@ export function OrderDetailModal({
                   className="flex items-center justify-between"
                 >
                   <div>
-                    <p className="font-medium">{item.name}</p>
+                    <p className="font-medium">
+                      {item.name}
+                    </p>
                     <p className="text-sm text-muted-foreground">
                       Qty: {item.qty} × Rp{" "}
-                      {item.price.toLocaleString("id-ID")}
+                      {item.price.toLocaleString(
+                        "id-ID"
+                      )}
                     </p>
                   </div>
                   <p className="font-semibold">
-                    Rp {item.subtotal.toLocaleString("id-ID")}
+                    Rp{" "}
+                    {item.subtotal.toLocaleString(
+                      "id-ID"
+                    )}
                   </p>
                 </div>
               ))}
@@ -235,9 +278,12 @@ export function OrderDetailModal({
               <Separator />
 
               <div className="flex justify-between">
-                <p className="font-semibold">Subtotal</p>
                 <p className="font-semibold">
-                  Rp {subtotal.toLocaleString("id-ID")}
+                  Subtotal
+                </p>
+                <p className="font-semibold">
+                  Rp{" "}
+                  {subtotal.toLocaleString("id-ID")}
                 </p>
               </div>
 
@@ -246,12 +292,19 @@ export function OrderDetailModal({
                   <p className="text-muted-foreground">
                     Delivery Fee
                   </p>
-                  <p>Rp {deliveryFee.toLocaleString("id-ID")}</p>
+                  <p>
+                    Rp{" "}
+                    {deliveryFee.toLocaleString(
+                      "id-ID"
+                    )}
+                  </p>
                 </div>
               )}
 
               <div className="flex justify-between border-t pt-2">
-                <p className="text-lg font-bold">Total</p>
+                <p className="text-lg font-bold">
+                  Total
+                </p>
                 <p className="text-lg font-bold text-primary">
                   {order.total}
                 </p>
@@ -275,18 +328,24 @@ export function OrderDetailModal({
                     Automated Payment (Midtrans)
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    Transaction ID: TRX-{order.id.split("-")[1]}
+                    Transaction ID: TRX-
+                    {order.id.split("-")[1]}
                   </p>
                 </div>
+
                 <Badge
                   className={
                     order.status === "unpaid"
                       ? "border-warning bg-warning/10 text-warning"
+                      : order.status === "cancelled"
+                      ? "border-destructive bg-destructive/10 text-destructive"
                       : "border-success bg-success/10 text-success"
                   }
                 >
                   {order.status === "unpaid"
                     ? "Pending"
+                    : order.status === "cancelled"
+                    ? "Cancelled"
                     : "Verified"}
                 </Badge>
               </div>

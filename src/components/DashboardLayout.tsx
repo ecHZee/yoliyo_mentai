@@ -1,6 +1,5 @@
 import { Outlet, useNavigate, NavLink } from "react-router-dom";
-import { useEffect } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   LayoutDashboard,
@@ -22,13 +21,16 @@ const navigation = [
   { name: "Account", href: "/account", icon: Users },
 ];
 
+// ⏱️ MAX IDLE (menit)
+const MAX_IDLE_MINUTES = 60;
+
 export default function DashboardLayout() {
   const navigate = useNavigate();
-  const [admin, setAdmin] = useState(() =>
+  const [admin, setAdmin] = useState<any>(() =>
     JSON.parse(localStorage.getItem("admin_session") || "null")
   );
 
-  // 🔔 ORDER PAID NOTIFICATION (GLOBAL)
+  // 🔔 GLOBAL ORDER NOTIFICATION
   useOrderNotifications();
 
   // 🔒 AUTH GUARD
@@ -38,7 +40,7 @@ export default function DashboardLayout() {
     }
   }, [admin, navigate]);
 
-  // 🫀 HEARTBEAT
+  // 🫀 HEARTBEAT (update last_active_at)
   useEffect(() => {
     if (!admin) return;
 
@@ -55,11 +57,62 @@ export default function DashboardLayout() {
     return () => clearInterval(interval);
   }, [admin]);
 
-  // 🚪 LOGOUT
+  // ⏱️ AUTO LOGOUT CHECKER
+  useEffect(() => {
+    if (!admin) return;
+
+    const interval = setInterval(async () => {
+      const { data } = await supabase
+        .from("admin_sessions")
+        .select("last_active_at")
+        .eq("admin_id", admin.id)
+        .is("logout_at", null)
+        .single();
+
+      if (!data?.last_active_at) return;
+
+      const lastActive = new Date(data.last_active_at).getTime();
+      const now = Date.now();
+      const diffMinutes = (now - lastActive) / 1000 / 10;
+
+      if (diffMinutes >= MAX_IDLE_MINUTES) {
+        // 🔥 AUDIT AUTO LOGOUT
+        await logAudit({
+          actor: admin.username,
+          actorRole: admin.role,
+          module: "AUTH",
+          action: "LOGOUT_AUTO",
+          target: `admin:${admin.id}`,
+          metadata: {
+            reason: "AFK timeout",
+            idle_minutes: Math.floor(diffMinutes),
+          },
+        });
+
+        // update session
+        await supabase
+          .from("admin_sessions")
+          .update({
+            logout_at: new Date().toISOString(),
+            is_active: false,
+          })
+          .eq("admin_id", admin.id)
+          .is("logout_at", null);
+
+        localStorage.removeItem("admin_session");
+        setAdmin(null);
+        navigate("/login");
+      }
+    }, 60_000);
+
+    return () => clearInterval(interval);
+  }, [admin, navigate]);
+
+  // 🚪 MANUAL LOGOUT
   const handleLogout = async () => {
     if (!admin) return;
 
-    // 🔥 AUDIT PALING ATAS
+    // 🔥 AUDIT MANUAL LOGOUT
     await logAudit({
       actor: admin.username,
       actorRole: admin.role,
@@ -80,14 +133,10 @@ export default function DashboardLayout() {
       .eq("admin_id", admin.id)
       .is("logout_at", null);
 
-    // 🔥 PENTING
     localStorage.removeItem("admin_session");
-    setAdmin(null); // <—— INI KUNCINYA
-
+    setAdmin(null);
     navigate("/login");
   };
-
-
 
   if (!admin) return null;
 
@@ -96,12 +145,8 @@ export default function DashboardLayout() {
       {/* SIDEBAR */}
       <aside className="w-64 border-r bg-card flex flex-col">
         <div className="p-6 border-b">
-          <h1 className="text-xl font-bold text-primary">
-            YoLiYo Mentai
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Admin Dashboard
-          </p>
+          <h1 className="text-xl font-bold text-primary">YoLiYo Mentai</h1>
+          <p className="text-xs text-muted-foreground">Admin Dashboard</p>
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-1">

@@ -37,6 +37,7 @@ const statusFilters: { key: OrderStatusFilter; label: string }[] = [
   { key: "SHIPPED", label: "In Delivery" },
   { key: "READY", label: "Ready to Pickup" },
   { key: "COMPLETED", label: "Completed" },
+  { key: "CANCELLED", label: "Cancelled" },
 ];
 
 /* ===============================
@@ -54,18 +55,25 @@ export interface Order {
   customer: string;
   phone: string;
   total: string;
-  deliveryTime: string;
-  status: "unpaid" | "paid" | "processing" | "transit" | "ready" | "completed";
+  status:
+    | "unpaid"
+    | "paid"
+    | "processing"
+    | "transit"
+    | "ready"
+    | "completed"
+    | "cancelled";
   deliveryType: "delivery" | "pickup";
-  address?: string;
+  deliveryTime?: string;
   pickupTime?: string;
+  address?: string;
   receipt?: string | null;
   courier?: string | null;
   items: OrderItem[];
 }
 
 /* ===============================
-   TRANSFORMER
+   TRANSFORMER (🔥 FIX TOTAL)
 ================================= */
 function transformOrderForModal(order: OrderWithDetails): Order {
   const statusMap: Record<string, Order["status"]> = {
@@ -75,27 +83,41 @@ function transformOrderForModal(order: OrderWithDetails): Order {
     SHIPPED: "transit",
     READY: "ready",
     COMPLETED: "completed",
+    CANCELLED: "cancelled",
   };
+
+  const isPickup =
+    order.delivery_method?.toLowerCase() === "pickup";
 
   return {
     id: `ORD-${order.id}`,
     customer: order.user?.full_name || "Unknown",
     phone: order.user?.phone_number || "",
     total: `Rp ${Number(order.total_amount).toLocaleString("id-ID")}`,
-    deliveryTime: order.pickup_time
-      ? format(new Date(order.pickup_time), "HH:mm")
-      : format(new Date(order.created_at), "HH:mm"),
     status: statusMap[order.order_status ?? "PENDING"],
-    deliveryType:
-      order.delivery_method?.toLowerCase() === "pickup"
-        ? "pickup"
-        : "delivery",
+    deliveryType: isPickup ? "pickup" : "delivery",
+
+    // 🔥 WAKTU DIPISAH JELAS
+    pickupTime:
+      isPickup && order.pickup_time
+        ? format(
+            new Date(order.pickup_time),
+            "dd MMM yyyy HH:mm"
+          )
+        : undefined,
+
+    deliveryTime:
+      !isPickup
+        ? format(
+            new Date(order.created_at),
+            "dd MMM yyyy HH:mm"
+          )
+        : undefined,
+
     address: order.user?.address || undefined,
-    pickupTime: order.pickup_time
-      ? format(new Date(order.pickup_time), "HH:mm")
-      : undefined,
     receipt: order.receipt ?? null,
     courier: order.courier ?? null,
+
     items: order.order_items.map((item) => ({
       name: item.product?.name || "Unknown Product",
       qty: item.quantity,
@@ -112,26 +134,31 @@ export default function Orders() {
   const [activeStatus, setActiveStatus] =
     useState<OrderStatusFilter>("all");
 
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] =
+    useState<Order | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const [shipModalOpen, setShipModalOpen] = useState(false);
-  const [shipOrderId, setShipOrderId] = useState<number | null>(null);
+  const [shipOrderId, setShipOrderId] =
+    useState<number | null>(null);
 
-  const { mutate: updateStatus, isPending } = useUpdateOrderStatus();
-  const { data: orders, isLoading, error } = useOrders();
+  const { mutate: updateStatus, isPending } =
+    useUpdateOrderStatus();
+  const { data: orders, isLoading, error } =
+    useOrders();
 
   const filteredOrders =
     activeStatus === "all"
       ? orders || []
       : (orders || []).filter(
-          (o) => o.order_status?.toUpperCase() === activeStatus
+          (o) =>
+            o.order_status?.toUpperCase() === activeStatus
         );
 
   /* ===============================
-     AUDIT HELPERS
+     AUDIT
   ================================= */
-    const auditStatusChange = async (
+  const auditStatusChange = async (
     orderId: number,
     from: string,
     to: string
@@ -140,19 +167,16 @@ export default function Orders() {
       module: "ORDERS",
       action: "ORDER_STATUS_UPDATE",
       target: `ORDER:${orderId}`,
-      metadata: {
-        from,
-        to,
-        order_id: orderId,
-      },
+      metadata: { from, to },
     });
   };
-
 
   if (error) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Orders Management</h1>
+        <h1 className="text-3xl font-bold">
+          Orders Management
+        </h1>
         <p className="text-destructive">
           Error loading orders: {error.message}
         </p>
@@ -163,10 +187,10 @@ export default function Orders() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">
+        <h1 className="text-3xl font-bold">
           Orders Management
         </h1>
-        <p className="mt-1 text-muted-foreground">
+        <p className="text-muted-foreground">
           Real-time order tracking and management
         </p>
       </div>
@@ -174,13 +198,12 @@ export default function Orders() {
       <Card>
         <CardHeader>
           <CardTitle>Filter by Status</CardTitle>
+
           <div className="flex flex-wrap gap-2 pt-4">
             {statusFilters.map((filter) => (
               <Button
                 key={filter.key}
-                variant={
-                  activeStatus === filter.key ? "default" : "outline"
-                }
+                variant={activeStatus === filter.key ? "default" : "outline"}
                 onClick={() => setActiveStatus(filter.key)}
                 className={cn(
                   "rounded-full",
@@ -204,12 +227,12 @@ export default function Orders() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-border">
-                    <th className="pb-3 text-left text-sm font-semibold">Order ID</th>
+                    <th className="pb-3 text-left text-sm font-semibold">Order</th>
                     <th className="pb-3 text-left text-sm font-semibold">Customer</th>
                     <th className="pb-3 text-left text-sm font-semibold">Items</th>
                     <th className="pb-3 text-left text-sm font-semibold">Method</th>
                     <th className="pb-3 text-left text-sm font-semibold">Total</th>
-                    <th className="pb-3 text-left text-sm font-semibold">Created At</th>
+                    <th className="pb-3 text-left text-sm font-semibold">Created</th>
                     <th className="pb-3 text-left text-sm font-semibold">Status</th>
                     <th className="pb-3 text-left text-sm font-semibold">Action</th>
                   </tr>
@@ -227,15 +250,18 @@ export default function Orders() {
 
                     return (
                       <tr key={order.id} className="border-b border-border">
-                        <td className="py-4 font-medium">ORD-{order.id}</td>
+                        <td className="py-4 font-medium">
+                          ORD-{order.id}
+                        </td>
+
                         <td className="py-4">
                           {order.user?.full_name || "Unknown"}
                         </td>
 
                         <td className="py-4 text-sm text-muted-foreground">
-                          {order.order_items.map((item, i) => (
-                            <div key={i}>
-                              {item.product?.name} x{item.quantity}
+                          {order.order_items.map((i, idx) => (
+                            <div key={idx}>
+                              {i.product?.name} x{i.quantity}
                             </div>
                           ))}
                         </td>
@@ -268,10 +294,10 @@ export default function Orders() {
                         </td>
 
                         <td className="py-4 space-x-2">
-                          {/* VIEW (NO AUDIT) */}
+                          {/* VIEW */}
                           <Button
-                            variant="ghost"
                             size="sm"
+                            variant="ghost"
                             onClick={() => {
                               setSelectedOrder(
                                 transformOrderForModal(order)
@@ -342,25 +368,26 @@ export default function Orders() {
                             )}
 
                           {/* READY → COMPLETED */}
-                          {order.order_status === "READY" && isPickup && (
-                            <Button
-                              size="sm"
-                              disabled={isPending}
-                              onClick={async () => {
-                                updateStatus({
-                                  orderId: order.id,
-                                  status: "COMPLETED",
-                                });
-                                await auditStatusChange(
-                                  order.id,
-                                  "READY",
-                                  "COMPLETED"
-                                );
-                              }}
-                            >
-                              Mark Completed
-                            </Button>
-                          )}
+                          {order.order_status === "READY" &&
+                            isPickup && (
+                              <Button
+                                size="sm"
+                                disabled={isPending}
+                                onClick={async () => {
+                                  updateStatus({
+                                    orderId: order.id,
+                                    status: "COMPLETED",
+                                  });
+                                  await auditStatusChange(
+                                    order.id,
+                                    "READY",
+                                    "COMPLETED"
+                                  );
+                                }}
+                              >
+                                Mark Completed
+                              </Button>
+                            )}
                         </td>
                       </tr>
                     );
@@ -372,7 +399,7 @@ export default function Orders() {
         </CardContent>
       </Card>
 
-      {/* MODALS */}
+
       <OrderDetailModal
         open={isDetailOpen}
         onOpenChange={setIsDetailOpen}

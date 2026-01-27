@@ -18,11 +18,6 @@ interface RevenueDataPoint {
   profit: number;
 }
 
-interface ProfitDataPoint {
-  month: string;
-  profit: number;
-}
-
 interface OrderStatusData {
   name: string;
   value: number;
@@ -37,7 +32,6 @@ interface ProductSalesData {
 
 interface AnalyticsData {
   revenueData: RevenueDataPoint[];
-  profitData: ProfitDataPoint[];
   orderStatusData: OrderStatusData[];
   productSalesData: ProductSalesData[];
   totalRevenue: number;
@@ -75,10 +69,13 @@ export function useAnalytics(timeRange: string) {
       /* ===============================
          ORDERS
       ================================= */
-      const { data: ordersRaw, error: ordersError } = await supabase
-        .from("orders")
-        .select("id, total_amount, order_status, created_at")
-        .gte("created_at", startDate.toISOString());
+      const { data: ordersRaw, error: ordersError } =
+        await supabase
+          .from("orders")
+          .select(
+            "id, total_amount, order_status, created_at"
+          )
+          .gte("created_at", startDate.toISOString());
 
       if (ordersError) throw ordersError;
 
@@ -88,22 +85,23 @@ export function useAnalytics(timeRange: string) {
       >[];
 
       /* ===============================
-         ORDER ITEMS + PRODUCT (🔥 image_url)
+         ORDER ITEMS + PRODUCT
       ================================= */
-      const { data: itemsRaw, error: itemsError } = await supabase
-        .from("order_items")
-        .select(`
-          quantity,
-          price_per_item,
-          order:orders (
-            created_at
-          ),
-          product:products (
-            name,
-            cost_price,
-            image_url
-          )
-        `);
+      const { data: itemsRaw, error: itemsError } =
+        await supabase
+          .from("order_items")
+          .select(`
+            quantity,
+            price_per_item,
+            order:orders (
+              created_at
+            ),
+            product:products (
+              name,
+              cost_price,
+              image_url
+            )
+          `);
 
       if (itemsError) throw itemsError;
 
@@ -119,12 +117,17 @@ export function useAnalytics(timeRange: string) {
       }[];
 
       /* ===============================
-         REVENUE & PROFIT PER MONTH
+         REVENUE & PROFIT
       ================================= */
-      const months = eachMonthOfInterval({ start: startDate, end: now });
+      const months = eachMonthOfInterval({
+        start: startDate,
+        end: now,
+      });
 
-      const revenueByMonth: Record<string, number> = {};
-      const profitByMonth: Record<string, number> = {};
+      const revenueByMonth: Record<string, number> =
+        {};
+      const profitByMonth: Record<string, number> =
+        {};
 
       months.forEach((m) => {
         const key = format(m, "MMM");
@@ -133,10 +136,12 @@ export function useAnalytics(timeRange: string) {
       });
 
       orders.forEach((order) => {
-        const monthKey = format(parseISO(order.created_at), "MMM");
-        if (revenueByMonth[monthKey] !== undefined) {
-          revenueByMonth[monthKey] += Number(order.total_amount) || 0;
-        }
+        const key = format(
+          parseISO(order.created_at),
+          "MMM"
+        );
+        revenueByMonth[key] +=
+          Number(order.total_amount) || 0;
       });
 
       let totalProfit = 0;
@@ -144,69 +149,96 @@ export function useAnalytics(timeRange: string) {
       orderItems.forEach((item) => {
         if (!item.product || !item.order) return;
 
-        const revenue = item.price_per_item * item.quantity;
+        const revenue =
+          item.price_per_item * item.quantity;
         const cost =
-          (item.product.cost_price ?? 0) * item.quantity;
+          (item.product.cost_price ?? 0) *
+          item.quantity;
         const profit = revenue - cost;
 
         totalProfit += profit;
 
-        const monthKey = format(
+        const key = format(
           parseISO(item.order.created_at),
           "MMM"
         );
-
-        if (profitByMonth[monthKey] !== undefined) {
-          profitByMonth[monthKey] += profit;
-        }
+        profitByMonth[key] += profit;
       });
 
-      const revenueData: RevenueDataPoint[] = Object.keys(
-        revenueByMonth
-      ).map((month) => ({
-        month,
-        revenue: revenueByMonth[month],
-        profit: profitByMonth[month],
-      }));
-
-      const profitData: ProfitDataPoint[] = Object.keys(
-        profitByMonth
-      ).map((month) => ({
-        month,
-        profit: profitByMonth[month],
-      }));
+      const revenueData: RevenueDataPoint[] =
+        Object.keys(revenueByMonth).map(
+          (month) => ({
+            month,
+            revenue: revenueByMonth[month],
+            profit: profitByMonth[month],
+          })
+        );
 
       /* ===============================
-         ORDER STATUS BREAKDOWN
+         ORDER STATUS (🔥 FIXED)
       ================================= */
-      const statusCounts: Record<string, number> = {
+      const statusCounts: Record<
+        string,
+        number
+      > = {
         PENDING: 0,
         PAID: 0,
         PROCESSING: 0,
         SHIPPED: 0,
+        READY: 0,
         COMPLETED: 0,
         CANCELLED: 0,
       };
 
       orders.forEach((order) => {
         const status =
-          order.order_status?.toUpperCase() ?? "PENDING";
+          order.order_status?.toUpperCase() ??
+          "PENDING";
         if (statusCounts[status] !== undefined) {
           statusCounts[status]++;
         }
       });
 
       const orderStatusData: OrderStatusData[] = [
-        { name: "Pending", value: statusCounts.PENDING, color: "hsl(var(--warning))" },
-        { name: "Paid", value: statusCounts.PAID, color: "hsl(var(--info))" },
-        { name: "Processing", value: statusCounts.PROCESSING, color: "hsl(var(--primary))" },
-        { name: "In Transit", value: statusCounts.SHIPPED, color: "hsl(var(--secondary))" },
-        { name: "Completed", value: statusCounts.COMPLETED, color: "hsl(var(--success))" },
-        { name: "Cancelled", value: statusCounts.CANCELLED, color: "hsl(var(--destructive))" },
+        {
+          name: "Pending",
+          value: statusCounts.PENDING,
+          color: "hsl(var(--warning))",
+        },
+        {
+          name: "Paid",
+          value: statusCounts.PAID,
+          color: "hsl(var(--info))",
+        },
+        {
+          name: "Processing",
+          value: statusCounts.PROCESSING,
+          color: "hsl(var(--primary))",
+        },
+        {
+          name: "In Delivery",
+          value: statusCounts.SHIPPED,
+          color: "hsl(var(--background))",
+        },
+        {
+          name: "Ready",
+          value: statusCounts.READY,
+          color: "hsl(var(--warning))",
+        },
+        {
+          name: "Completed",
+          value: statusCounts.COMPLETED,
+          color: "hsl(var(--success))",
+        },
+        {
+          name: "Cancelled",
+          value: statusCounts.CANCELLED,
+          color: "hsl(var(--destructive))",
+        },
       ];
 
       /* ===============================
-         🔥 TOP PRODUCTS (WITH IMAGE)
+         TOP PRODUCTS
       ================================= */
       const productMap = new Map<
         string,
@@ -222,32 +254,32 @@ export function useAnalytics(timeRange: string) {
         productMap.set(name, {
           sales: (current?.sales ?? 0) + item.quantity,
           image_url:
-            current?.image_url ?? item.product.image_url,
+            current?.image_url ??
+            item.product.image_url,
         });
       });
 
-      const productSalesData: ProductSalesData[] = Array.from(
-        productMap.entries()
-      )
-        .map(([name, data]) => ({
-          name,
-          sales: data.sales,
-          image_url: data.image_url,
-        }))
-        .sort((a, b) => b.sales - a.sales)
-        .slice(0, 10);
+      const productSalesData: ProductSalesData[] =
+        Array.from(productMap.entries())
+          .map(([name, data]) => ({
+            name,
+            sales: data.sales,
+            image_url: data.image_url,
+          }))
+          .sort((a, b) => b.sales - a.sales)
+          .slice(0, 10);
 
       /* ===============================
          TOTALS
       ================================= */
       const totalRevenue = orders.reduce(
-        (sum, o) => sum + (Number(o.total_amount) || 0),
+        (sum, o) =>
+          sum + (Number(o.total_amount) || 0),
         0
       );
 
       return {
         revenueData,
-        profitData,
         orderStatusData,
         productSalesData,
         totalRevenue,

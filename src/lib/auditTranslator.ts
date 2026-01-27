@@ -2,9 +2,6 @@ import type { Database } from "@/types/database";
 
 type AuditLogRow = Database["public"]["Tables"]["audit_logs"]["Row"];
 
-/**
- * Translate audit log row into human-readable description
- */
 export function translateAuditLog(log: AuditLogRow): string {
   const { action, target, metadata } = log;
 
@@ -22,7 +19,10 @@ export function translateAuditLog(log: AuditLogRow): string {
       return "Login ditolak (bukan akun admin)";
 
     case "LOGOUT":
-      return `Baru saja logout dari dashboard`;
+      return "Logout dari dashboard";
+
+    case "LOGOUT_AUTO":
+      return `Logout otomatis karena tidak aktif (${metadata?.idle_minutes ?? "?"} menit)`;
 
     /* =====================
        ACCOUNT / ADMIN
@@ -51,9 +51,6 @@ export function translateAuditLog(log: AuditLogRow): string {
     case "CREATE_PRODUCT":
       return `Menambahkan produk baru (${metadata?.product_name ?? target})`;
 
-    case "DELETE_PRODUCT":
-      return `Menghapus produk (${metadata?.product_name ?? target})`;
-
     /* =====================
        ORDER
     ===================== */
@@ -72,9 +69,6 @@ export function translateAuditLog(log: AuditLogRow): string {
     case "MARK_COMPLETED":
       return `Menyelesaikan order ${target}`;
 
-    /* =====================
-       FALLBACK
-    ===================== */
     default:
       return `Melakukan aksi ${action.replaceAll("_", " ").toLowerCase()}`;
   }
@@ -105,7 +99,7 @@ function formatUpdateProduct(metadata?: Record<string, any>) {
   const name = metadata.product_name ?? "produk";
 
   const changes = Object.keys(metadata)
-    .filter((k) => !["product_name"].includes(k))
+    .filter((k) => k !== "product_name")
     .map((k) => k.replaceAll("_", " "));
 
   if (changes.length > 0) {
